@@ -140,3 +140,6 @@ vite.config.ts.timestamp-*
 
 # Scratch/probe files
 tmp/
+
+# local file backups
+.backups/

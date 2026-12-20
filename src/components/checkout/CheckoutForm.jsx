@@ -129,6 +129,21 @@ export function CheckoutForm({ quote = null, applyCredit = false,
   const [submitting,  setSubmitting]  = useState(false);
 
   //
+  // The card is turned into a Stripe payment method when the customer leaves
+  // the payment step, and only its id travels on from there.
+  //
+  // It cannot be done at submit time. The review step does not render a card
+  // field, so <CardElement> has been unmounted by then and
+  // elements.getElement(CardElement) returns null -- which Stripe rejects with
+  // "payment_method.card should be an object or element. You specified: null."
+  //
+  // Capturing it a step earlier also puts a declined or mistyped card in front
+  // of the customer while the field they need to correct is still on screen.
+  //
+  const [cardPmId,   setCardPmId]   = useState(null);
+  const [advancing,  setAdvancing]  = useState(false);
+
+  //
   // Asked at the top of the first step, which is where somebody buying a
   // present knows it is one. Asked at the end, after an address and a card, it
   // arrives as an interruption to a decision already made.
@@ -162,7 +177,7 @@ export function CheckoutForm({ quote = null, applyCredit = false,
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 
-  const goNext = () => {
+  const goNext = async () => {
     if (step === 'shipping') {
       const errs = validateShipping(shipping);
       if (Object.keys(errs).length) { setErrors(errs); return; }
@@ -172,13 +187,62 @@ export function CheckoutForm({ quote = null, applyCredit = false,
       const errs = validatePayment(payment);
       if (Object.keys(errs).length) { setErrors(errs); return; }
       setErrors({});
+
+      //
+      // Capture the card while <CardElement> is still mounted. See the note on
+      // cardPmId above for why this cannot wait until "Place order".
+      //
+      if ((payment.method || 'card') === 'card') {
+        if (!stripe || !elements) {
+          showError('Stripe has not loaded yet. Please refresh the page and try again.');
+          return;
+        }
+
+        const cardEl = elements.getElement(CardElement);
+        if (!cardEl) {
+          showError('The card field is not ready. Please refresh the page and try again.');
+          return;
+        }
+
+        setAdvancing(true);
+        try {
+          const { error: pmError, paymentMethod: pm } = await stripe.createPaymentMethod({
+            type: 'card',
+            card: cardEl,
+            billing_details: {
+              name:  payment.cardName,
+              email: shipping.email,
+            },
+          });
+
+          // Stripe's own message names the field at fault, so it is shown as
+          // given rather than replaced with a general one.
+          if (pmError) {
+            showError(pmError.message || 'Please check your card details and try again.');
+            return;
+          }
+
+          setCardPmId(pm.id);
+        } catch (err) {
+          showError(err.message || 'Could not read your card. Please try again.');
+          return;
+        } finally {
+          setAdvancing(false);
+        }
+      }
+
       setStep('review');
     }
   };
 
   const goBack = () => {
     if (step === 'payment') setStep('shipping');
-    if (step === 'review')  setStep('payment');
+    if (step === 'review') {
+      // Going back to edit the card makes the captured one stale; goNext
+      // captures again on the way forward.
+      setCardPmId(null);
+      setStep('payment');
+    }
   };
 
   // ── Submit ─────────────────────────────────────────────────────────────────
@@ -209,6 +273,12 @@ export function CheckoutForm({ quote = null, applyCredit = false,
       if (paymentMethod === 'card') {
         if (!stripe || !elements) {
           throw new Error('Stripe has not loaded yet. Please refresh the page and try again.');
+        }
+
+        // Captured on leaving the payment step. Absent means that step was
+        // somehow skipped, so send the customer back rather than charge blind.
+        if (!cardPmId) {
+          throw new Error('Your card details were not captured. Please go back and enter them again.');
         }
 
         //
@@ -267,19 +337,13 @@ export function CheckoutForm({ quote = null, applyCredit = false,
           return;
         }
 
-        // Step 2: Confirm card using Stripe's hosted CardElement
-        // The card details stay inside Stripe's iframe — never in our JS
+        // Step 2: Confirm with the payment method captured on the payment step.
+        // The card details stayed inside Stripe's iframe and were exchanged for
+        // this id there — they were never in our JS, and the card field no
+        // longer exists on this step.
         const { error: stripeError, paymentIntent } = await stripe.confirmCardPayment(
           stripeInit.client_secret,
-          {
-            payment_method: {
-              card: elements.getElement(CardElement),
-              billing_details: {
-                name:  payment.cardName,
-                email: shipping.email,
-              },
-            },
-          }
+          { payment_method: cardPmId }
         );
 
         if (stripeError) {
@@ -479,15 +543,22 @@ export function CheckoutForm({ quote = null, applyCredit = false,
         )}
         <div style={{ flex: 1 }} />
         {step !== 'review' ? (
-          <button type="button" className={styles.nextBtn} onClick={goNext}>
-            Continue <ChevronRight size={16} />
+          <button
+            type="button"
+            className={styles.nextBtn}
+            onClick={goNext}
+            disabled={advancing}
+          >
+            {advancing
+              ? <><Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} /> Checking card…</>
+              : <>Continue <ChevronRight size={16} /></>}
           </button>
         ) : (
           <button
             type="button"
             className={styles.submitBtn}
             onClick={handleSubmit}
-            disabled={submitting || (payment.method === 'card' && !stripe)}
+            disabled={submitting || (payment.method === 'card' && (!stripe || !cardPmId))}
           >
             {submitting
               ? <><Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} /> Processing…</>
