@@ -27,13 +27,41 @@ import { CheckoutForm }      from '@/components/checkout/CheckoutForm';
 import { OrderSummary }      from '@/components/checkout/OrderSummary';
 import { syncCartToServer }  from '@/lib/api/cart';
 import { fetchCheckoutQuote } from '@/lib/api/orders';
+import api               from '@/lib/api/client';
+import { ENDPOINTS }     from '@/lib/api/endpoints';
 
-// Initialise Stripe once at module level — not inside a component
-// so it is not recreated on every render.
-// Returns null when key is missing so the page still works without Stripe.
-const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-  ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
-  : null;
+//
+// Stripe's publishable key comes from the backend, with the build-time
+// variable as a fallback.
+//
+// It used to come only from NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY. That value is
+// compiled into the bundle when the site is built, so the key and the secret
+// key it must match are set in two different places, by two different people,
+// and nothing checks that they agree. They stopped agreeing: the deployed site
+// carried a publishable key from one Stripe account while the backend created
+// payment intents on another, and every payment died with "No such
+// payment_intent" -- a message that describes the symptom and hides the cause.
+//
+// Serving it from the API means both keys are read from the same environment
+// and cannot drift apart. The key is public either way: it ships in the page
+// source of every Stripe checkout, and it cannot charge a card, read a
+// customer or move money. Only the secret key can, and that stays on the
+// server.
+//
+// loadStripe is cached per key so a re-render does not refetch Stripe.js, and
+// so swapping the key swaps the instance exactly once.
+//
+let stripeCache = null;
+
+function stripeFor(key) {
+  if (!key) return null;
+  if (!stripeCache || stripeCache.key !== key) {
+    stripeCache = { key, promise: loadStripe(key) };
+  }
+  return stripeCache.promise;
+}
+
+const BUILD_TIME_KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '';
 
 // Stripe Elements appearance — matches Chakancha design tokens
 const ELEMENTS_OPTIONS = {
@@ -81,6 +109,44 @@ export default function CheckoutPage() {
   // the amount is the server's to decide.
   //
   const [applyCredit, setApplyCredit] = useState(false);
+
+  //
+  // Stripe's publishable key, asked of the backend. See the note above
+  // stripeFor() for why it is not read straight from the build.
+  //
+  // It starts as null rather than as the build-time key so that only one key
+  // is ever live: whatever the backend says wins, and the compiled-in value is
+  // used only when the request fails. Starting with both and swapping would
+  // remount Elements underneath a card field somebody may already be typing
+  // into.
+  //
+  // The request runs on mount, while the customer is still filling in an
+  // address, so Stripe has normally loaded long before the payment step. If it
+  // has not, CheckoutForm already refuses to advance and says so.
+  //
+  const [stripePromise, setStripePromise] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadStripeKey() {
+      let key = BUILD_TIME_KEY;
+      try {
+        const data = await api.get(ENDPOINTS.CHECKOUT.PAYMENT_METHODS);
+        if (data?.stripe_publishable_key) key = data.stripe_publishable_key;
+      } catch {
+        //
+        // Keep the build-time key. A slow or failing request must not take the
+        // card field away from somebody who is trying to pay -- an older key
+        // that might work beats no key at all.
+        //
+      }
+      if (!cancelled) setStripePromise(stripeFor(key));
+    }
+
+    loadStripeKey();
+    return () => { cancelled = true; };
+  }, []);
 
   // Redirect to cart if empty
   useEffect(() => {
