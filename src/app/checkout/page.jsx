@@ -23,6 +23,7 @@ import { Lock }              from 'lucide-react';
 import { loadStripe }        from '@stripe/stripe-js';
 import { Elements }          from '@stripe/react-stripe-js';
 import { useStore }          from '@/store';
+import { useRequireAuth }    from '@/lib/hooks/useAuth';
 import { CheckoutForm }      from '@/components/checkout/CheckoutForm';
 import { OrderSummary }      from '@/components/checkout/OrderSummary';
 import { syncCartToServer }  from '@/lib/api/cart';
@@ -98,6 +99,20 @@ const ELEMENTS_OPTIONS = {
 
 export default function CheckoutPage() {
   const router        = useRouter();
+  //
+  // Checkout needs an account. Every step before the last one worked while
+  // logged out -- address, delivery, choosing a payment method -- and the
+  // first refusal came from the backend at checkout/payment/, as a bare
+  // "Authentication credentials were not provided." after the order had
+  // already been filled in. Asking here costs one redirect; finding out at
+  // the pay button costs the whole basket.
+  //
+  // The hook calls verifyToken first, which silently refreshes an expired
+  // access token, so an hour-old session is renewed rather than bounced.
+  // Only a genuinely absent or dead session reaches the login page, and
+  // ?redirect= brings the member straight back here afterwards.
+  //
+  const { isAuthenticated, isLoading: authLoading } = useRequireAuth('/checkout');
   const cartItems     = useStore((s) => s.cartItems);
   const appliedCoupon   = useStore((s) => s.appliedCoupon);
   const shippingCountry = useStore((s) => s.shippingCountry);
@@ -194,6 +209,10 @@ export default function CheckoutPage() {
     loadQuote();
     return () => { cancelled = true; };
   }, [cartItems, appliedCoupon, shippingCountry]);
+
+  // Render nothing while the session is being checked or the redirect is in
+  // flight: a half-drawn checkout that vanishes reads as a crash.
+  if (authLoading || !isAuthenticated) return null;
 
   if (cartItems.length === 0) return null;
 
