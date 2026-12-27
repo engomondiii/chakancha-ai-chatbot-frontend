@@ -20,6 +20,7 @@ import { Lock } from 'lucide-react';
 import { Input }          from '@/components/ui/Input';
 import { StripeCardInput } from './StripeCardInput';
 import { WiseMark } from '@/components/common/WiseMark';
+import { COUNTRIES } from './countries';
 import api from '@/lib/api/client';
 import { ENDPOINTS } from '@/lib/api/endpoints';
 
@@ -100,6 +101,23 @@ export function PaymentForm({ data, onChange, errors = {}, wiseAvailable = false
   }, [serverMethods, method, offered.join(',')]);
 
   const update = (key, val) => onChange({ ...data, method, [key]: val });
+
+  //
+  // Ticked until the customer unticks it. The flag is absent on a fresh form,
+  // and absent has to read as "same as shipping" — the opposite would show a
+  // blank billing address form to every customer before they had said
+  // anything, and validation.js would then demand they fill it in.
+  //
+  const billingSame = data.billingSameAsShipping !== false;
+
+  const billingField = (name) => ({
+    name,
+    id:        name,
+    value:     data[name] || '',
+    onChange:  (e) => update(name, e.target.value),
+    error:     errors[name],
+    fullWidth: true,
+  });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-lg)' }}>
@@ -230,6 +248,98 @@ export function PaymentForm({ data, onChange, errors = {}, wiseAvailable = false
             fullWidth
             required
           />
+
+          {/* ── Billing address ─────────────────────────────────────────────
+            The address the card is registered to. The bank compares it
+            against its own records, and a payment that arrives without one
+            leaves that check unanswered — which some banks refuse over.
+
+            It is almost always the delivery address, so that is the default
+            and most customers answer nothing. The question is only here for
+            the ones it is wrong for: a gift, a work address, a card
+            registered at an old home.
+          */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-md)' }}>
+            <label style={{
+              display:    'flex',
+              alignItems: 'flex-start',
+              gap:        8,
+              cursor:     'pointer',
+              fontFamily: 'var(--font-sans)',
+              fontSize:   14,
+              color:      'var(--color-text-primary)',
+            }}>
+              <input
+                type="checkbox"
+                name="billingSameAsShipping"
+                checked={billingSame}
+                onChange={(e) => update('billingSameAsShipping', e.target.checked)}
+                style={{ marginTop: 2, cursor: 'pointer' }}
+              />
+              <span>My billing address is the same as my delivery address</span>
+            </label>
+
+            {!billingSame && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-md)' }}>
+                <p style={{
+                  fontFamily: 'var(--font-sans)',
+                  fontSize:   13,
+                  color:      'var(--color-text-secondary)',
+                  margin:     0,
+                  lineHeight: 1.5,
+                }}>
+                  Enter the address your card is registered to — the one your
+                  bank has on file. It helps your bank approve the payment.
+                </p>
+
+                <Input {...billingField('billingAddress1')} label="Street address" required placeholder="123 Nandi Road" />
+                <Input {...billingField('billingAddress2')} label="Apartment, suite, etc." placeholder="Unit 4B" />
+
+                <div style={billingRowStyle}>
+                  <Input {...billingField('billingCity')}  label="City" required placeholder="Nairobi" />
+                  <Input {...billingField('billingState')} label="County / State" placeholder="Nairobi County" />
+                </div>
+
+                <div style={billingRowStyle}>
+                  <Input {...billingField('billingPostalCode')} label="Postal code" required placeholder="00100" />
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
+                    <label style={billingLabelStyle}>
+                      Country <span style={{ color: 'var(--color-error)' }}>*</span>
+                    </label>
+                    <select
+                      name="billingCountry"
+                      value={data.billingCountry || ''}
+                      onChange={(e) => update('billingCountry', e.target.value)}
+                      style={{
+                        width:           '100%',
+                        padding:         '12px 16px',
+                        fontFamily:      'var(--font-sans)',
+                        fontSize:        16,
+                        color:           data.billingCountry ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
+                        backgroundColor: 'white',
+                        border:          `1.5px solid ${errors.billingCountry ? 'var(--color-error)' : 'var(--color-border)'}`,
+                        borderRadius:    'var(--radius-md)',
+                        outline:         'none',
+                        cursor:          'pointer',
+                      }}
+                      aria-label="Billing country"
+                    >
+                      <option value="">Select country…</option>
+                      {COUNTRIES.map((c) => (
+                        <option key={c.code} value={c.code}>{c.name}</option>
+                      ))}
+                    </select>
+                    {errors.billingCountry && (
+                      <p style={{ fontFamily: 'var(--font-sans)', fontSize: 13, color: 'var(--color-error)', margin: 0 }}>
+                        {errors.billingCountry}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -310,6 +420,22 @@ const sectionTitle = {
   fontWeight: 600,
   color:      'var(--color-earth-brown)',
   margin:     0,
+};
+
+// Matched to the shipping form's two-column rows so the billing address reads
+// as the same kind of form rather than a different one.
+const billingRowStyle = {
+  display:             'grid',
+  gridTemplateColumns: '1fr 1fr',
+  gap:                 'var(--spacing-md)',
+};
+
+const billingLabelStyle = {
+  display:    'block',
+  fontSize:   14,
+  fontWeight: 500,
+  fontFamily: 'var(--font-sans)',
+  color:      'var(--color-text-primary)',
 };
 
 export default PaymentForm;

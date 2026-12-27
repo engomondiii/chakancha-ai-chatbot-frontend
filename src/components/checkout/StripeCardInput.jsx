@@ -32,6 +32,17 @@ const CARD_ELEMENT_OPTIONS = {
       iconColor: '#D63031',
     },
   },
+  //
+  // Stripe's own postal code box stays hidden because the checkout now sends
+  // a full billing address of its own — street line, city, postal code and
+  // country — gathered from the delivery address the customer has already
+  // typed, or from the billing fields if they said it differs. See billing.js.
+  //
+  // Showing this box as well would ask for the postal code a second time, and
+  // it carries less than what we already send: Stripe's box collects the
+  // postal code alone, while the bank's check also reads the street line.
+  // Turning it on would add a field and verify less.
+  //
   hidePostalCode: true,
 };
 

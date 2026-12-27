@@ -42,5 +42,30 @@ export function validatePayment(data) {
   // reports through confirmCardPayment; the name is the only field we hold.
   const errs = {};
   if (!data.cardName?.trim()) errs.cardName = 'Required';
+
+  //
+  // The billing address is the address the bank holds for the card, and it is
+  // what the bank checks the card against. Sending it raises the share of
+  // payments the bank approves; sending nothing — which is what this form did
+  // before — leaves the bank with nothing to verify.
+  //
+  // It is almost always the shipping address, so that is the default and the
+  // customer is asked for nothing extra. Only someone who says it differs
+  // fills this in, and then it must be COMPLETE: a half-filled billing address
+  // is worse than none at all, because the bank reads a missing line as a
+  // failed check rather than as "not supplied".
+  //
+  // The flag is checked against false, not for truthiness. It is absent until
+  // the customer touches the checkbox, and absent has to mean "same as
+  // shipping" — reading absent as "different" would demand a billing address
+  // from every customer who never saw the question.
+  //
+  if (data.billingSameAsShipping === false) {
+    if (!data.billingAddress1?.trim())   errs.billingAddress1   = 'Required';
+    if (!data.billingCity?.trim())       errs.billingCity       = 'Required';
+    if (!data.billingPostalCode?.trim()) errs.billingPostalCode = 'Required';
+    if (!data.billingCountry?.trim())    errs.billingCountry    = 'Required';
+  }
+
   return errs;
 }

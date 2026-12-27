@@ -27,6 +27,7 @@ import { syncCartToServer }   from '@/lib/api/cart';
 import { CreditOption }      from './CreditOption';
 import { GiftWrapOption }    from '@/components/common/GiftWrapOption';
 import { validateShipping, validatePayment } from './validation';
+import { buildBillingAddress }               from './billing';
 import { useStore }           from '@/store';
 import styles                 from './CheckoutForm.module.css';
 
@@ -206,12 +207,23 @@ export function CheckoutForm({ quote = null, applyCredit = false,
 
         setAdvancing(true);
         try {
+          //
+          // The address the bank checks the card against. Sent as part of the
+          // payment method so the issuer has something to verify; without it
+          // the check comes back unanswered, which some banks refuse over.
+          // See billing.js for which fields travel and why.
+          //
+          const billingAddress = buildBillingAddress(shipping, payment);
+
           const { error: pmError, paymentMethod: pm } = await stripe.createPaymentMethod({
             type: 'card',
             card: cardEl,
             billing_details: {
               name:  payment.cardName,
               email: shipping.email,
+              // Omitted entirely when there is no usable address: an empty
+              // address object is not the same as sending none.
+              ...(billingAddress ? { address: billingAddress } : {}),
             },
           });
 

@@ -8,24 +8,7 @@
 
 import React from 'react';
 import { Input } from '@/components/ui/Input';
-
-const COUNTRIES = [
-  { code: 'KE', name: 'Kenya' },
-  { code: 'US', name: 'United States' },
-  { code: 'GB', name: 'United Kingdom' },
-  { code: 'DE', name: 'Germany' },
-  { code: 'FR', name: 'France' },
-  { code: 'JP', name: 'Japan' },
-  { code: 'KR', name: 'South Korea' },
-  { code: 'AU', name: 'Australia' },
-  { code: 'CA', name: 'Canada' },
-  { code: 'NL', name: 'Netherlands' },
-  { code: 'ZA', name: 'South Africa' },
-  { code: 'NG', name: 'Nigeria' },
-  { code: 'UG', name: 'Uganda' },
-  { code: 'TZ', name: 'Tanzania' },
-  { code: 'Other', name: 'Other' },
-].sort((a, b) => a.name.localeCompare(b.name));
+import { COUNTRIES } from './countries';
 
 export function ShippingForm({ data, onChange, errors = {} }) {
   const field = (name) => ({

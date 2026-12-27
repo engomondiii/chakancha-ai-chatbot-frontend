@@ -64,3 +64,61 @@ test('shipping validation is unchanged', () => {
     { city: 'Required' },
   );
 });
+
+// ── Billing address ───────────────────────────────────────────────────────────
+//
+// The billing address defaults to the delivery address, so a customer who
+// never touches the checkbox must be asked for nothing extra. Only someone who
+// says it differs has to fill it in, and then it must be complete: a
+// half-filled billing address verifies worse at the bank than none at all.
+
+test('a card customer who never saw the checkbox is asked for nothing extra', () => {
+  // The flag is absent, which must read as "same as delivery address".
+  assert.deepEqual(validatePayment({ method: 'card', cardName: 'A Buyer' }), {});
+});
+
+test('leaving the box ticked asks for nothing extra', () => {
+  assert.deepEqual(
+    validatePayment({ method: 'card', cardName: 'A Buyer', billingSameAsShipping: true }),
+    {},
+  );
+});
+
+test('unticking the box requires a complete billing address', () => {
+  assert.deepEqual(
+    validatePayment({ method: 'card', cardName: 'A Buyer', billingSameAsShipping: false }),
+    {
+      billingAddress1:   'Required',
+      billingCity:       'Required',
+      billingPostalCode: 'Required',
+      billingCountry:    'Required',
+    },
+  );
+});
+
+test('a complete separate billing address advances', () => {
+  assert.deepEqual(
+    validatePayment({
+      method: 'card', cardName: 'A Buyer', billingSameAsShipping: false,
+      billingAddress1: '9 Sejong-daero', billingCity: 'Seoul',
+      billingPostalCode: '04524', billingCountry: 'KR',
+    }),
+    {},
+  );
+});
+
+test('a half-filled billing address does not advance', () => {
+  const errs = validatePayment({
+    method: 'card', cardName: 'A Buyer', billingSameAsShipping: false,
+    billingAddress1: '9 Sejong-daero', billingCity: '   ',
+    billingPostalCode: '04524', billingCountry: 'KR',
+  });
+  assert.deepEqual(errs, { billingCity: 'Required' });
+});
+
+test('the billing address is never asked of a method that has no card', () => {
+  // PayPal and Wise have no billing fields on screen, so demanding one would
+  // dead-end Continue exactly as the cardName bug above did.
+  assert.deepEqual(validatePayment({ method: 'paypal', billingSameAsShipping: false }), {});
+  assert.deepEqual(validatePayment({ method: 'wise',   billingSameAsShipping: false }), {});
+});
