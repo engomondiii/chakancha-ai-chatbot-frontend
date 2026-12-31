@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Loader2, Mail } from "lucide-react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { LogoMark } from "@/components/common/Logo";
+import { isValidEmail } from "@/lib/utils/validation";
 
 function LoginForm() {
   const router = useRouter();
@@ -20,6 +21,35 @@ function LoginForm() {
   const [error, setError] = useState("");
   const [unverified, setUnverified] = useState(false);
 
+  //
+  // Whether the customer has finished with the email box yet.
+  //
+  // The address is judged the moment it is typed, but complaining that moment
+  // would turn the field red at "n" of "njeri@..." — telling someone they are
+  // wrong while they are still halfway through saying it. So the red line
+  // waits until they leave the box. Clicking the dead Sign-in button also
+  // leaves it, so anyone who tries to click gets the explanation right then,
+  // rather than a button that does nothing and says nothing.
+  //
+  const [emailTouched, setEmailTouched] = useState(false);
+
+  const trimmedEmail = email.trim();
+
+  //
+  // Empty is not an error. Someone who has typed nothing is not wrong yet, and
+  // a greyed-out button on an empty form already says what it needs to. Only
+  // something typed that is not an address earns the red line.
+  //
+  const emailLooksWrong = Boolean(trimmedEmail) && !isValidEmail(trimmedEmail);
+  const emailError =
+    emailTouched && emailLooksWrong
+      ? "Enter a valid email address, like you@example.com"
+      : "";
+
+  // What stops the button. Kept in one place so the disabled state, the
+  // greying and the cursor cannot disagree about whether it can be pressed.
+  const cannotSubmit = loading || !trimmedEmail || !password || emailLooksWrong;
+
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
       router.replace(redirect);
@@ -28,7 +58,18 @@ function LoginForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    //
+    // The button is already disabled for all of this. Checked again because a
+    // disabled button is a courtesy, not a lock: a form still submits on Enter
+    // in some browsers, and the attribute can simply be deleted in devtools.
+    // Showing the error here too means a submit that gets through still says
+    // why it went nowhere instead of failing silently.
+    //
     if (!email.trim() || !password) return;
+    if (!isValidEmail(email.trim())) {
+      setEmailTouched(true);
+      return;
+    }
     setLoading(true);
     setError("");
     setUnverified(false);
@@ -194,10 +235,16 @@ function LoginForm() {
                 setEmail(e.target.value);
                 setError("");
                 setUnverified(false);
+                // Typing again takes the red line away. Being corrected while
+                // you are busy correcting yourself is just noise.
+                setEmailTouched(false);
               }}
+              onBlur={() => setEmailTouched(true)}
               placeholder="you@example.com"
               required
               autoComplete="email"
+              aria-invalid={emailError ? "true" : undefined}
+              aria-describedby={emailError ? "login-email-error" : undefined}
               style={{
                 width: "100%",
                 padding: "12px 16px",
@@ -206,11 +253,35 @@ function LoginForm() {
                 fontSize: 15,
                 color: "var(--color-text-primary)",
                 backgroundColor: "white",
-                border: `1.5px solid ${error ? "var(--color-error)" : "var(--color-border)"}`,
+                border: `1.5px solid ${
+                  error || emailError
+                    ? "var(--color-error)"
+                    : "var(--color-border)"
+                }`,
                 borderRadius: "var(--radius-md)",
                 outline: "none",
               }}
             />
+            {/*
+              Sits inside the email block, directly under its own box, so the
+              message is attached to the field it is about. The form-wide
+              error below the password field is a different thing: that one
+              is the server's answer, this one is about this box.
+            */}
+            {emailError && (
+              <p
+                id="login-email-error"
+                role="alert"
+                style={{
+                  fontFamily: "var(--font-sans)",
+                  fontSize: 13,
+                  color: "var(--color-error)",
+                  margin: 0,
+                }}
+              >
+                {emailError}
+              </p>
+            )}
           </div>
 
           {/* Password */}
@@ -307,7 +378,7 @@ function LoginForm() {
           {/* Submit */}
           <button
             type="submit"
-            disabled={loading || !email.trim() || !password}
+            disabled={cannotSubmit}
             style={{
               display: "flex",
               alignItems: "center",
@@ -322,8 +393,15 @@ function LoginForm() {
               fontFamily: "var(--font-sans)",
               fontSize: 15,
               fontWeight: 600,
-              cursor: loading ? "not-allowed" : "pointer",
-              opacity: loading || !email.trim() || !password ? 0.7 : 1,
+              //
+              // The cursor used to read "pointer" whenever the button was
+              // disabled for anything other than loading, so a dead button
+              // still invited the click it was going to ignore. All three --
+              // disabled, greyed, and the cursor -- now come from the same
+              // value, so they cannot tell the customer different things.
+              //
+              cursor: cannotSubmit ? "not-allowed" : "pointer",
+              opacity: cannotSubmit ? 0.7 : 1,
               marginTop: 4,
             }}
           >

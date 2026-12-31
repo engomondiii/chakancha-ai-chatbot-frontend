@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, Mail, CheckCircle } from "lucide-react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { LogoMark } from "@/components/common/Logo";
+import { isValidEmail } from "@/lib/utils/validation";
+
 export default function SignupPage() {
   const router = useRouter();
   const { signup } = useAuth();
@@ -17,8 +19,46 @@ export default function SignupPage() {
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
+  //
+  // See the same block in login/page.jsx. The address is judged as it is
+  // typed, but the red line waits until the customer leaves the box, so
+  // nobody is told they are wrong halfway through typing. Clicking the dead
+  // Create-account button also leaves the box, which is how someone who
+  // cannot work out why it will not press finds out.
+  //
+  const [emailTouched, setEmailTouched] = useState(false);
+
+  const trimmedEmail = email.trim();
+  const emailLooksWrong = Boolean(trimmedEmail) && !isValidEmail(trimmedEmail);
+  const emailError =
+    emailTouched && emailLooksWrong
+      ? "Enter a valid email address, like you@example.com"
+      : "";
+
+  //
+  // An account is worth nothing without an address that can receive the
+  // verification link, so this gate matters more here than on the login page:
+  // login merely fails, whereas signup would write a dead account.
+  //
+  // The server refuses one too, in the signup serializer and again in
+  // create_user(), because a disabled button stops an honest mistake and
+  // nothing else.
+  //
+  const cannotSubmit =
+    loading ||
+    !name.trim() ||
+    !trimmedEmail ||
+    !password ||
+    emailLooksWrong;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Re-checked for the same reason the button is not trusted: a form can
+    // still submit on Enter, and the disabled attribute can be deleted.
+    if (!isValidEmail(trimmedEmail)) {
+      setEmailTouched(true);
+      return;
+    }
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
       return;
@@ -318,8 +358,16 @@ export default function SignupPage() {
               type: "email",
               placeholder: "you@example.com",
               autoComplete: "email",
+              // Only this field has a rule of its own to break.
+              fieldError: emailError,
+              onBlur: () => setEmailTouched(true),
+              onEdit: () => setEmailTouched(false),
+              errorId: "signup-email-error",
             },
-          ].map(({ label, value, setter, type, placeholder, autoComplete }) => (
+          ].map(({
+            label, value, setter, type, placeholder, autoComplete,
+            fieldError = "", onBlur, onEdit, errorId,
+          }) => (
             <div
               key={label}
               style={{ display: "flex", flexDirection: "column", gap: 6 }}
@@ -340,10 +388,15 @@ export default function SignupPage() {
                 onChange={(e) => {
                   setter(e.target.value);
                   setError("");
+                  // Typing again clears the field's own complaint.
+                  if (onEdit) onEdit();
                 }}
+                onBlur={onBlur}
                 placeholder={placeholder}
                 required
                 autoComplete={autoComplete}
+                aria-invalid={fieldError ? "true" : undefined}
+                aria-describedby={fieldError ? errorId : undefined}
                 style={{
                   width: "100%",
                   padding: "12px 16px",
@@ -352,11 +405,28 @@ export default function SignupPage() {
                   fontSize: 15,
                   color: "var(--color-text-primary)",
                   backgroundColor: "white",
-                  border: "1.5px solid var(--color-border)",
+                  border: `1.5px solid ${
+                    fieldError ? "var(--color-error)" : "var(--color-border)"
+                  }`,
                   borderRadius: "var(--radius-md)",
                   outline: "none",
                 }}
               />
+              {/* Attached to its own box, unlike the server error further down. */}
+              {fieldError && (
+                <p
+                  id={errorId}
+                  role="alert"
+                  style={{
+                    fontFamily: "var(--font-sans)",
+                    fontSize: 13,
+                    color: "var(--color-error)",
+                    margin: 0,
+                  }}
+                >
+                  {fieldError}
+                </p>
+              )}
             </div>
           ))}
 
@@ -431,7 +501,7 @@ export default function SignupPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={cannotSubmit}
             style={{
               display: "flex",
               alignItems: "center",
@@ -446,8 +516,10 @@ export default function SignupPage() {
               fontFamily: "var(--font-sans)",
               fontSize: 15,
               fontWeight: 600,
-              cursor: loading ? "not-allowed" : "pointer",
-              opacity: loading ? 0.7 : 1,
+              // Disabled, greyed and the cursor all read from one value, so a
+              // dead button cannot still invite the click.
+              cursor: cannotSubmit ? "not-allowed" : "pointer",
+              opacity: cannotSubmit ? 0.7 : 1,
               marginTop: 4,
             }}
           >
