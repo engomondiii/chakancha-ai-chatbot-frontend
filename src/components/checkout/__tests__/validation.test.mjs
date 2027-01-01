@@ -25,9 +25,13 @@ import assert from 'node:assert/strict';
 
 import { validatePayment, validateShipping } from '../validation.js';
 
+// Everything the shipping step now asks for. phone and state joined the list
+// when the step became all-required: a parcel with no telephone number cannot
+// be rung through, and a US parcel with no state is not addressable.
 const COMPLETE_SHIPPING = {
-  firstName: 'A', lastName: 'B', email: 'a@b.com',
-  address1: '1 Test Rd', city: 'Nairobi', postalCode: '00100', country: 'KE',
+  firstName: 'A', lastName: 'B', email: 'a@b.com', phone: '+12125550147',
+  address1: '1 Test Rd', city: 'Austin', state: 'TX',
+  postalCode: '73301', country: 'US',
 };
 
 test('Wise advances with nothing filled in — the reported bug', () => {
@@ -57,11 +61,83 @@ test('a missing method is treated as not-card and advances', () => {
   assert.deepEqual(validatePayment({}), {});
 });
 
-test('shipping validation is unchanged', () => {
+test('a complete address passes', () => {
   assert.deepEqual(validateShipping(COMPLETE_SHIPPING), {});
+});
+
+test('every field is required except Address 2 and the notes', () => {
+  for (const f of ['firstName', 'lastName', 'email', 'phone',
+                   'address1', 'city', 'state', 'postalCode', 'country']) {
+    const errs = validateShipping({ ...COMPLETE_SHIPPING, [f]: '' });
+    assert.ok(errs[f], `${f} should be required`);
+  }
+
+  // The two exceptions. address2 is blank for anyone in a house; requiring it
+  // would make them type a dash to get past the step.
+  assert.deepEqual(validateShipping({ ...COMPLETE_SHIPPING, address2: '' }), {});
+  assert.deepEqual(validateShipping({ ...COMPLETE_SHIPPING, notes: '' }), {});
+});
+
+test('a name cannot contain numbers', () => {
+  assert.equal(
+    validateShipping({ ...COMPLETE_SHIPPING, firstName: 'Jane4' }).firstName,
+    'A name cannot contain numbers',
+  );
+  assert.equal(
+    validateShipping({ ...COMPLETE_SHIPPING, lastName: 'Omondi9' }).lastName,
+    'A name cannot contain numbers',
+  );
+});
+
+test('real names are not mistaken for bad ones', () => {
+  // The rule is "no digits", not "A-Z only", precisely so these pass. A
+  // letters-only whitelist rejects them and cannot say which letter offended.
+  for (const name of ["O'Brien", 'Ngũgĩ', 'José', 'Nkosi-Mbeki', 'van der Berg']) {
+    assert.deepEqual(
+      validateShipping({ ...COMPLETE_SHIPPING, lastName: name }), {},
+      `${name} should be accepted`,
+    );
+  }
+});
+
+test('an empty name says Required once, not twice', () => {
+  // Blank is not "contains a number", so the two rules must not both fire.
+  assert.equal(validateShipping({ ...COMPLETE_SHIPPING, firstName: '' }).firstName, 'Required');
+});
+
+test('a phone number with nothing after the dialling code is refused', () => {
+  // The picker alone cannot catch this: +1 on its own is a valid prefix and
+  // an unusable number.
+  assert.equal(
+    validateShipping({ ...COMPLETE_SHIPPING, phone: '+1' }).phone,
+    'Enter a complete phone number',
+  );
+  assert.deepEqual(validateShipping({ ...COMPLETE_SHIPPING, phone: '+12125550147' }), {});
+});
+
+test('choosing Other must say which country', () => {
+  // ZZ with nothing typed is an address with a street, a city and no country.
+  // The server refuses the same thing; being told here is the difference
+  // between fixing a field and a failed checkout.
+  const errs = validateShipping({ ...COMPLETE_SHIPPING, country: 'ZZ', state: 'Gyeonggi-do' });
+  assert.equal(errs.countryOther, 'Please tell us which country you live in');
+
   assert.deepEqual(
-    validateShipping({ ...COMPLETE_SHIPPING, city: '' }),
-    { city: 'Required' },
+    validateShipping({
+      ...COMPLETE_SHIPPING, country: 'ZZ',
+      state: 'Gyeonggi-do', countryOther: 'South Korea',
+    }),
+    {},
+  );
+});
+
+test('a country name cannot contain numbers either', () => {
+  assert.equal(
+    validateShipping({
+      ...COMPLETE_SHIPPING, country: 'ZZ',
+      state: 'X', countryOther: 'Korea2',
+    }).countryOther,
+    'A country name cannot contain numbers',
   );
 });
 

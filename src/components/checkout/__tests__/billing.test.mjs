@@ -21,7 +21,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { buildBillingAddress } from '../billing.js';
-import { isSendableCountry }   from '../countries.js';
+import { isSendableCountry, COUNTRIES, US_STATES } from '../countries.js';
 
 const SHIPPING = {
   firstName: 'Jane', lastName: 'Omondi', email: 'jane@example.com',
@@ -126,4 +126,48 @@ test('isSendableCountry accepts two letters and nothing else', () => {
   assert.equal(isSendableCountry(''), false);
   assert.equal(isSendableCountry(undefined), false);
   assert.equal(isSendableCountry('KEN'), false);
+});
+
+// ── The two-country list ──────────────────────────────────────────────────────
+//
+// Checkout offers the United States and "Other". "Other" is stored as ZZ --
+// the ISO user-assigned code -- so the value stays two characters wide, which
+// is what the column and every reader of it expect.
+
+test('ZZ is never sent to Stripe as a country', () => {
+  // It is two letters, so a bare /^[A-Za-z]{2}$/ would let it through. Stripe
+  // refuses a country it does not recognise and takes the whole payment with
+  // it, so this has to be excluded by name.
+  assert.equal(isSendableCountry('ZZ'), false);
+  assert.equal(isSendableCountry('zz'), false);
+});
+
+test('a real country code still is', () => {
+  assert.equal(isSendableCountry('US'), true);
+});
+
+test('an address in a typed-in country keeps its street and postal code', () => {
+  // The country drops out, the rest does not: the bank can still verify the
+  // street line and postal code, which is better than sending nothing.
+  const address = buildBillingAddress(
+    { ...SHIPPING, country: 'ZZ' },
+    { billingSameAsShipping: true },
+  );
+  assert.equal(address.country, undefined);
+  assert.equal(address.line1, SHIPPING.address1);
+  assert.equal(address.postal_code, SHIPPING.postalCode);
+});
+
+test('the country list is the two the shop actually offers', () => {
+  assert.deepEqual(COUNTRIES.map((c) => c.code), ['US', 'ZZ']);
+});
+
+test('every US state carries a two-letter code', () => {
+  assert.ok(US_STATES.length >= 51, 'fifty states plus DC at minimum');
+  for (const st of US_STATES) {
+    assert.match(st.code, /^[A-Z]{2}$/, `${st.name} has a bad code`);
+    assert.ok(st.name.trim().length > 0);
+  }
+  // Duplicates would show the same state twice in the dropdown.
+  assert.equal(new Set(US_STATES.map((s) => s.code)).size, US_STATES.length);
 });

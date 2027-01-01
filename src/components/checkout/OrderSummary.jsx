@@ -44,21 +44,46 @@ export function OrderSummary({ shippingCountry, quote = null, applyCredit = fals
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-sm)' }}>
         {cartItems.map((item) => (
           <div key={item.id} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <div style={{ width: 44, height: 44, borderRadius: 'var(--radius-sm)', overflow: 'hidden',
-              backgroundColor: 'white', border: '1px solid var(--color-border)', flexShrink: 0, position: 'relative' }}>
-              {item.image ? (
-                <img src={item.image} alt={item.name}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-              ) : (
-                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center',
-                  justifyContent: 'center', background: 'linear-gradient(135deg,#e8efe0,#c8ddb8)', fontSize: '1.1rem' }}>
-                  🍃
-                </div>
-              )}
-              <span style={{ position: 'absolute', top: -4, right: -4, width: 16, height: 16,
-                borderRadius: '50%', backgroundColor: 'var(--color-tea-green)', color: 'white',
-                fontSize: 9, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: 'var(--font-sans)' }}>
+            {/*
+              THREE THINGS WERE WRONG WITH THIS THUMBNAIL, ALL IN ITS WRAPPER.
+
+              1. objectFit: 'cover' filled a 44px square by cropping whatever
+                 did not fit, so a tall tin or a wide bundle lost its ends --
+                 the customer checked their order against a picture of the
+                 middle of the product.
+              2. A 1px border drew a box around every item, which is the
+                 "boxlike" look: sixteen hairlines down the panel, none of
+                 them telling the reader anything.
+              3. overflow: 'hidden' CLIPPED THE QUANTITY BADGE. The badge sits
+                 at top/right -4, deliberately outside the frame, and the
+                 parent cut off exactly the part that stuck out -- so the
+                 circle showed as a quarter-disc with a flat top and side.
+
+              The outer element now carries only the position, so nothing is
+              clipped and nothing is framed; the picture sits in its own inner
+              box that is free to be larger, with 'contain' so the whole
+              product is in view.
+            */}
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <div style={{ width: 56, height: 56, borderRadius: 'var(--radius-sm)',
+                backgroundColor: 'white', display: 'flex', alignItems: 'center',
+                justifyContent: 'center', overflow: 'hidden' }}>
+                {item.image ? (
+                  <img src={item.image} alt={item.name}
+                    style={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto',
+                      objectFit: 'contain', display: 'block' }} />
+                ) : (
+                  <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center',
+                    justifyContent: 'center', background: 'linear-gradient(135deg,#e8efe0,#c8ddb8)' }}>
+                    <Leaf size={20} color="var(--color-tea-green)" />
+                  </div>
+                )}
+              </div>
+              <span style={{ position: 'absolute', top: -5, right: -5, minWidth: 18, height: 18,
+                padding: '0 4px', boxSizing: 'border-box',
+                borderRadius: 999, backgroundColor: 'var(--color-tea-green)', color: 'white',
+                fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontFamily: 'var(--font-sans)', lineHeight: 1 }}>
                 {item.quantity}
               </span>
             </div>

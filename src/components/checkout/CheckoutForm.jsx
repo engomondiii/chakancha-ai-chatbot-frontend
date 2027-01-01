@@ -28,6 +28,7 @@ import { CreditOption }      from './CreditOption';
 import { GiftWrapOption }    from '@/components/common/GiftWrapOption';
 import { validateShipping, validatePayment } from './validation';
 import { buildBillingAddress }               from './billing';
+import { isOtherCountry }                    from './countries';
 import { useStore }           from '@/store';
 import styles                 from './CheckoutForm.module.css';
 
@@ -82,7 +83,12 @@ function ReviewStep({ shipping, payment }) {
         <p style={reviewText}>{shipping.firstName} {shipping.lastName}</p>
         <p style={reviewText}>{shipping.address1}{shipping.address2 ? ', ' + shipping.address2 : ''}</p>
         <p style={reviewText}>{shipping.city}{shipping.state ? `, ${shipping.state}` : ''} {shipping.postalCode}</p>
-        <p style={reviewText}>{shipping.country}</p>
+        {/* ZZ is a storage code, not a country. Show what they typed. */}
+        <p style={reviewText}>
+          {isOtherCountry(shipping.country)
+            ? (shipping.countryOther || 'Other')
+            : shipping.country}
+        </p>
         {shipping.email && <p style={reviewText}>{shipping.email}</p>}
       </ReviewSection>
       <ReviewSection title="Payment">
@@ -159,7 +165,7 @@ export function CheckoutForm({ quote = null, applyCredit = false,
   const [shipping, setShipping] = useState({
     firstName: '', lastName: '', email: '', phone: '',
     address1: '', address2: '', city: '', state: '',
-    postalCode: '', country: '', notes: '',
+    postalCode: '', country: '', countryOther: '', notes: '',
   });
 
   const [payment, setPayment] = useState({
@@ -274,6 +280,11 @@ export function CheckoutForm({ quote = null, applyCredit = false,
       state:       shipping.state    || '',
       postal_code: shipping.postalCode,
       country:     shipping.country,
+      // The country the customer typed when they chose "Other". Dropping it
+      // here would record an address whose country is the bare code ZZ --
+      // orders/serializers.py refuses that, so checkout would fail at the
+      // last step with nothing on screen pointing at the field.
+      country_other: shipping.countryOther || '',
       notes:       shipping.notes    || '',
     };
 
