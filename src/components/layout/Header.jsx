@@ -27,6 +27,25 @@ export function Header() {
 
   const pathname = usePathname();
 
+  //
+  // While someone is creating an account, the header offers no basket and no
+  // profile.
+  //
+  // Both were dead ends on these pages. Checkout redirects anyone not signed
+  // in back to /login, and since verification became mandatory an unverified
+  // account cannot sign in at all -- so a basket filled here could not be
+  // bought by the person filling it. Offering the button anyway invited
+  // someone to wander out of a half-finished signup, collect tea, and meet a
+  // login wall they had just been in the middle of getting past.
+  //
+  // Scoped to these two routes on purpose. Hiding the basket from every
+  // signed-out visitor would stop a first-time customer collecting anything
+  // while they browse, which is a different decision about selling tea, not
+  // about signing up.
+  //
+  const inSignupFlow =
+    pathname === "/signup" || pathname.startsWith("/auth/verify-email");
+
   const { user, isAuthenticated } = useAuth();
   const cartItemCount = useStore((s) => s.cartItemCount);
   const openCart = useStore((s) => s.openCart);
@@ -123,86 +142,90 @@ export function Header() {
 
           {/* Actions */}
           <div className={styles.actions}>
-            {/* Cart */}
-            <button
-              className={styles.iconButton}
-              onClick={openCart}
-              aria-label={`Shopping cart${cartItemCount > 0 ? `, ${cartItemCount} items` : ""}`}
-              type="button"
-              title="View cart"
-              style={{ position: "relative" }}
-            >
-              <ShoppingCart size={20} />
-              <span className={styles.actionLabel}>Cart</span>
-              {cartItemCount > 0 && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: -4,
-                    right: -4,
-                    width: 16,
-                    height: 16,
-                    borderRadius: "50%",
-                    backgroundColor: "var(--color-tea-green)",
-                    color: "white",
-                    fontSize: 9,
-                    fontWeight: 700,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontFamily: "var(--font-sans)",
-                    lineHeight: 1,
-                  }}
-                >
-                  {cartItemCount > 9 ? "9+" : cartItemCount}
-                </span>
-              )}
-            </button>
-
-            {/* Account / Login */}
-            <Link
-              href={isAuthenticated ? "/account" : "/login"}
-              className={styles.iconButton}
-              aria-label={isAuthenticated ? "My Account" : "Login"}
-              title={
-                isAuthenticated ? `Hi, ${firstName}` : "Login to your account"
-              }
-            >
-              {isAuthenticated && initials ? (
-                <>
-                  <div
+            {!inSignupFlow && (
+              <>
+              {/* Cart */}
+              <button
+                className={styles.iconButton}
+                onClick={openCart}
+                aria-label={`Shopping cart${cartItemCount > 0 ? `, ${cartItemCount} items` : ""}`}
+                type="button"
+                title="View cart"
+                style={{ position: "relative" }}
+              >
+                <ShoppingCart size={20} />
+                <span className={styles.actionLabel}>Cart</span>
+                {cartItemCount > 0 && (
+                  <span
                     style={{
-                      width: 28,
-                      height: 28,
+                      position: "absolute",
+                      top: -4,
+                      right: -4,
+                      width: 16,
+                      height: 16,
                       borderRadius: "50%",
                       backgroundColor: "var(--color-tea-green)",
+                      color: "white",
+                      fontSize: 9,
+                      fontWeight: 700,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      fontSize: 11,
-                      fontWeight: 700,
-                      color: "white",
                       fontFamily: "var(--font-sans)",
                       lineHeight: 1,
-                      flexShrink: 0,
                     }}
                   >
-                    {initials}
-                  </div>
-                  <span className={styles.actionLabel}>{firstName}</span>
-                </>
-              ) : (
-                <>
-                  <LogIn size={20} />
-                  <span
-                    className={styles.actionLabel}
-                    style={{ fontWeight: 600 }}
-                  >
-                    Login
+                    {cartItemCount > 9 ? "9+" : cartItemCount}
                   </span>
-                </>
-              )}
-            </Link>
+                )}
+              </button>
+
+              {/* Account / Login */}
+              <Link
+                href={isAuthenticated ? "/account" : "/login"}
+                className={styles.iconButton}
+                aria-label={isAuthenticated ? "My Account" : "Login"}
+                title={
+                  isAuthenticated ? `Hi, ${firstName}` : "Login to your account"
+                }
+              >
+                {isAuthenticated && initials ? (
+                  <>
+                    <div
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: "50%",
+                        backgroundColor: "var(--color-tea-green)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: "white",
+                        fontFamily: "var(--font-sans)",
+                        lineHeight: 1,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {initials}
+                    </div>
+                    <span className={styles.actionLabel}>{firstName}</span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn size={20} />
+                    <span
+                      className={styles.actionLabel}
+                      style={{ fontWeight: 600 }}
+                    >
+                      Login
+                    </span>
+                  </>
+                )}
+              </Link>
+              </>
+            )}
 
             <button
               className={`${styles.iconButton} ${styles.menuToggle}`}
@@ -217,7 +240,9 @@ export function Header() {
         </div>
       </header>
 
-      <CartDrawer />
+      {/* A drawer left open before navigating here would otherwise sit
+          on top of the form. */}
+      {!inSignupFlow && <CartDrawer />}
 
       {/* Mobile Menu */}
       {mobileMenuOpen && (
@@ -277,39 +302,41 @@ export function Header() {
               ))}
             </div>
 
-            <div className={styles.mobileActions}>
-              <button
-                className={styles.mobileActionLink}
-                onClick={() => {
-                  openCart();
-                  setMobileMenuOpen(false);
-                }}
-                type="button"
-                style={{
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                }}
-              >
-                <ShoppingCart size={18} />
-                Cart {cartItemCount > 0 && `(${cartItemCount})`}
-              </button>
-              <Link
-                href={isAuthenticated ? "/account" : "/login"}
-                className={styles.mobileActionLink}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                {isAuthenticated ? (
-                  <>
-                    <User size={18} /> {firstName || "Account"}
-                  </>
-                ) : (
-                  <>
-                    <LogIn size={18} /> Login
-                  </>
-                )}
-              </Link>
-            </div>
+            {!inSignupFlow && (
+              <div className={styles.mobileActions}>
+                <button
+                  className={styles.mobileActionLink}
+                  onClick={() => {
+                    openCart();
+                    setMobileMenuOpen(false);
+                  }}
+                  type="button"
+                  style={{
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                  }}
+                >
+                  <ShoppingCart size={18} />
+                  Cart {cartItemCount > 0 && `(${cartItemCount})`}
+                </button>
+                <Link
+                  href={isAuthenticated ? "/account" : "/login"}
+                  className={styles.mobileActionLink}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  {isAuthenticated ? (
+                    <>
+                      <User size={18} /> {firstName || "Account"}
+                    </>
+                  ) : (
+                    <>
+                      <LogIn size={18} /> Login
+                    </>
+                  )}
+                </Link>
+              </div>
+            )}
           </nav>
         </div>
       )}
