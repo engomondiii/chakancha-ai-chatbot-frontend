@@ -10,6 +10,7 @@
 import React, { useState } from 'react';
 import { Trash2, Minus, Plus } from 'lucide-react';
 import { useStore } from '@/store';
+import { clearServerCart } from '@/lib/api/cart';
 
 export function CartItem({ item }) {
   const updateQuantity = useStore((s) => s.updateQuantity);
@@ -30,7 +31,32 @@ export function CartItem({ item }) {
   const handleRemove = () => {
     setRemoving(true);
     // Small delay so the animation can play before DOM removal
-    setTimeout(() => removeFromCart(id, selections), 220);
+    setTimeout(() => {
+      removeFromCart(id, selections);
+
+      //
+      // If that was the last line, tell the server the basket is empty.
+      //
+      // CartSummary syncs the basket to the server on every render, but it
+      // returns early when the basket is empty, so removing the final item
+      // left the server still holding it. That was invisible until signing
+      // in started reading the server copy back: you would empty your
+      // basket, sign out, sign in, and find the item you removed waiting
+      // for you with nothing on screen to explain why.
+      //
+      // Read from getState() rather than the captured cartItems, which is
+      // the value from before this removal.
+      //
+      // Only on an explicit removal. An effect keyed on "the basket is
+      // empty" would also fire for someone opening /cart in a fresh browser
+      // with a valid session -- an empty local basket they never emptied --
+      // and delete the saved one before they could recover it.
+      //
+      const { cartItems, isAuthenticated } = useStore.getState();
+      if (isAuthenticated && cartItems.length === 0) {
+        clearServerCart();   // swallows its own errors
+      }
+    }, 220);
   };
 
   const handleQtyDown = () => {

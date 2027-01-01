@@ -243,6 +243,83 @@ export const createCartSlice = (set, get) => ({
     });
   },
 
+  /**
+   * Fold the basket saved on the server into the one in this browser.
+   *
+   * Called once, at sign-in. Signing out empties the local basket but leaves
+   * the server's copy alone, so this is what brings it back.
+   *
+   * MERGE RULE: keep whichever count is larger, never the sum.
+   *
+   * Adding them would double an order by accident. Someone who put two tins
+   * in the basket, signed out, signed back in and found four would not
+   * notice until it arrived -- the cart page shows a number they never
+   * typed, and nothing on screen explains where it came from. Taking the
+   * larger of the two is the only rule that cannot invent tea the customer
+   * did not ask for while still never losing any they did.
+   *
+   * It is deliberately not "the server wins": a guest who filled a basket
+   * and then signed in would watch it disappear, which reads as the shop
+   * losing their order.
+   *
+   * @param {Array} serverItems - items[] from the cart endpoint:
+   *                              [{ product, quantity, selections }]
+   */
+  mergeServerCart: (serverItems = []) => {
+    if (!Array.isArray(serverItems) || serverItems.length === 0) return;
+
+    const MAX_QTY = 10;
+
+    set((s) => {
+      const cartItems = [...s.cartItems];
+
+      for (const line of serverItems) {
+        const product = line?.product;
+        if (!product?.id) continue;
+
+        const quantity = Number(line.quantity) || 0;
+        if (quantity <= 0) continue;
+
+        // A bundle's teas come back from the server now, so a recovered
+        // bundle keeps its identity and does not collide with a different
+        // bundle of the same product.
+        const selections = line.selections?.teas?.length ? line.selections : null;
+        const key = lineKey(product.id, selections);
+        const at  = cartItems.findIndex(
+          (i) => lineKey(i.id, i.selections) === key,
+        );
+
+        if (at !== -1) {
+          // In both baskets. Keep the larger count, capped like addToCart.
+          cartItems[at] = {
+            ...cartItems[at],
+            quantity: Math.min(Math.max(cartItems[at].quantity, quantity), MAX_QTY),
+          };
+          continue;
+        }
+
+        // Only on the server: rebuild the line. Fields match addToCart so a
+        // recovered line is indistinguishable from a freshly added one --
+        // anything missing here would surface later as a blank image or a
+        // container that checkout refuses.
+        cartItems.push({
+          id:       product.id,
+          name:     product.name,
+          slug:     product.slug,
+          price:    parseFloat(product.price) || 0,
+          image:    product.image || product.primary_image || null,
+          category: product.category?.name || product.category || '',
+          kind:     product.kind || 'tea',
+          quantity: Math.min(quantity, MAX_QTY),
+          inStock:  product.inStock !== false && product.in_stock !== false,
+          selections,
+        });
+      }
+
+      return { cartItems, ...computeTotals(cartItems, s.appliedCoupon) };
+    });
+  },
+
   applyCoupon: (coupon) => {
     set((s) => ({ appliedCoupon: coupon, ...computeTotals(s.cartItems, coupon) }));
   },

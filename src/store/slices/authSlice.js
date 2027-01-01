@@ -134,6 +134,36 @@ export const createAuthSlice = (set, get) => {
 
         persistAuth(user, accessToken, refreshToken);
         set({ user, accessToken, refreshToken, isAuthenticated: true, authLoading: false });
+
+        //
+        // Bring back the basket they left behind.
+        //
+        // Signing out empties this browser's basket and leaves the server's
+        // copy alone, so this is the other half of that: without it, signing
+        // out would simply lose the order.
+        //
+        // It has to happen HERE, before anything else runs, because
+        // CartSummary pushes the local basket to the server whenever it
+        // renders while signed in, and that push replaces the server cart
+        // outright. Recover after that and there is nothing left to recover.
+        // Awaited for the same reason -- a race with that effect is a
+        // customer's basket.
+        //
+        // A completed purchase empties the server cart (orders/services.py),
+        // so after an order there is correctly nothing to bring back.
+        //
+        // Failure is not fatal: they keep the basket in front of them and
+        // simply do not get the saved one. Throwing here would turn a
+        // recovered-cart problem into a failed sign-in.
+        //
+        try {
+          const { fetchServerCart } = await import('@/lib/api/cart');
+          const serverCart = await fetchServerCart();
+          if (serverCart?.items?.length) {
+            get().mergeServerCart(serverCart.items);
+          }
+        } catch { /* signed in either way */ }
+
         return { success: true, user };
       } catch (err) {
         set({ authError: err.message, authLoading: false });
@@ -198,6 +228,20 @@ export const createAuthSlice = (set, get) => {
         isAuthenticated: false,
         authError:       null,
       });
+
+      //
+      // Empty the basket in this browser, and ONLY in this browser.
+      //
+      // The basket persists to localStorage, so without this it outlived the
+      // session: sign out on a shared or public machine and the next person
+      // opens the shop holding your tea, your quantities and your gift-wrap
+      // instruction.
+      //
+      // The server's copy is deliberately left alone -- it is what login
+      // reads back. Clearing it here would make signing out the one way to
+      // permanently lose a saved basket.
+      //
+      get().clearCart();
     },
 
     // ── Update profile ────────────────────────────────────────────────────────

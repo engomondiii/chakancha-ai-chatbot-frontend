@@ -13,12 +13,14 @@ import { useStore }    from '@/store';
 import { CartItem }    from '@/components/cart/CartItem';
 import { CartSummary } from '@/components/cart/CartSummary';
 import { EmptyCart }   from '@/components/cart/EmptyCart';
+import { clearServerCart } from '@/lib/api/cart';
 
 export default function CartPage() {
   const router     = useRouter();
   const cartItems  = useStore((s) => s.cartItems);
   const cartItemCount = useStore((s) => s.cartItemCount);
   const clearCart  = useStore((s) => s.clearCart);
+  const isAuthenticated = useStore((s) => s.isAuthenticated);
   const showSuccess = useStore((s) => s.showSuccess);
   const isEmpty    = cartItems.length === 0;
 
@@ -26,6 +28,17 @@ export default function CartPage() {
 
   const handleClearCart = () => {
     clearCart();
+
+    //
+    // Clear the saved copy too. "Clear cart" is unambiguous: leaving the
+    // server's copy behind would hand the whole basket back at the next
+    // sign-in, which reads as the button not having worked.
+    //
+    // Not awaited and not surfaced -- clearServerCart swallows its own
+    // errors, and the basket in front of them is already empty either way.
+    //
+    if (isAuthenticated) clearServerCart();
+
     showSuccess('Cart cleared');
   };
 
