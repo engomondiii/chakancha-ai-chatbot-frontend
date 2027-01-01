@@ -154,13 +154,19 @@ export const createAuthSlice = (set, get) => {
           body:   JSON.stringify({ name, email, password }),
         });
 
-        const user         = data.user;
-        const accessToken  = data.tokens?.access;
-        const refreshToken = data.tokens?.refresh;
-
-        persistAuth(user, accessToken, refreshToken);
-        set({ user, accessToken, refreshToken, isAuthenticated: true, authLoading: false });
-        return { success: true, user, message: data.message };
+        //
+        // Signing up does not sign you in. The account exists but is not
+        // usable until the link in the verification email is clicked, so
+        // nothing is stored and isAuthenticated stays false.
+        //
+        // The server no longer returns tokens here at all; this used to read
+        // them out and persist them, which logged in anyone who typed
+        // anything shaped like an address and made the verification email a
+        // formality. Leaving the read in "just in case" would quietly
+        // reopen that the moment anybody put tokens back in the response.
+        //
+        set({ authLoading: false });
+        return { success: true, user: data.user, message: data.message };
       } catch (err) {
         set({ authError: err.message, authLoading: false });
         return { success: false, error: err.message };

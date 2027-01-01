@@ -6,6 +6,7 @@ import { Eye, EyeOff, Loader2, Mail } from "lucide-react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { LogoMark } from "@/components/common/Logo";
 import { isValidEmail } from "@/lib/utils/validation";
+import { useEmailFieldError } from "@/lib/hooks/useEmailFieldError";
 
 function LoginForm() {
   const router = useRouter();
@@ -21,30 +22,19 @@ function LoginForm() {
   const [error, setError] = useState("");
   const [unverified, setUnverified] = useState(false);
 
-  //
-  // Whether the customer has finished with the email box yet.
-  //
-  // The address is judged the moment it is typed, but complaining that moment
-  // would turn the field red at "n" of "njeri@..." — telling someone they are
-  // wrong while they are still halfway through saying it. So the red line
-  // waits until they leave the box. Clicking the dead Sign-in button also
-  // leaves it, so anyone who tries to click gets the explanation right then,
-  // rather than a button that does nothing and says nothing.
-  //
-  const [emailTouched, setEmailTouched] = useState(false);
-
   const trimmedEmail = email.trim();
 
   //
-  // Empty is not an error. Someone who has typed nothing is not wrong yet, and
-  // a greyed-out button on an empty form already says what it needs to. Only
-  // something typed that is not an address earns the red line.
+  // The red line appears when typing stops, not on every keystroke and not
+  // only once the box is left. See useEmailFieldError for why the timing is
+  // the whole problem. The button greys out immediately either way:
+  // looksWrong is the state of the address, error is whether to say so yet.
   //
-  const emailLooksWrong = Boolean(trimmedEmail) && !isValidEmail(trimmedEmail);
-  const emailError =
-    emailTouched && emailLooksWrong
-      ? "Enter a valid email address, like you@example.com"
-      : "";
+  const {
+    error: emailError,
+    looksWrong: emailLooksWrong,
+    onBlur: onEmailBlur,
+  } = useEmailFieldError(email);
 
   // What stops the button. Kept in one place so the disabled state, the
   // greying and the cursor cannot disagree about whether it can be pressed.
@@ -67,7 +57,7 @@ function LoginForm() {
     //
     if (!email.trim() || !password) return;
     if (!isValidEmail(email.trim())) {
-      setEmailTouched(true);
+      onEmailBlur(); // show the reason immediately rather than failing silently
       return;
     }
     setLoading(true);
@@ -235,11 +225,8 @@ function LoginForm() {
                 setEmail(e.target.value);
                 setError("");
                 setUnverified(false);
-                // Typing again takes the red line away. Being corrected while
-                // you are busy correcting yourself is just noise.
-                setEmailTouched(false);
               }}
-              onBlur={() => setEmailTouched(true)}
+              onBlur={onEmailBlur}
               placeholder="you@example.com"
               required
               autoComplete="email"

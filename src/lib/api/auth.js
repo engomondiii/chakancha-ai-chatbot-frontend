@@ -64,15 +64,17 @@ export async function login(email, password) {
  * Register a new account.
  *
  * Backend response:
- *   { user: {...}, tokens: { access, refresh },
- *     message: "Account created. Please verify your email." }
+ *   { user: {...}, message: "Account created. Please verify your email." }
+ *
+ * NO TOKENS. Signing up does not sign you in -- the account is not usable
+ * until the link in the verification email is clicked. This used to store a
+ * refresh token from the response, which made that email a formality for
+ * anyone who typed something shaped like an address. The server no longer
+ * sends one; the read is gone too, so putting tokens back in the response
+ * cannot silently log people in again.
  */
 export async function signup(name, email, password) {
-  const data = await api.post(ENDPOINTS.AUTH.SIGNUP, { name, email, password });
-  if (data.tokens?.refresh) {
-    storeRefreshToken(data.tokens.refresh);
-  }
-  return data;
+  return api.post(ENDPOINTS.AUTH.SIGNUP, { name, email, password });
 }
 
 /**

@@ -6,6 +6,7 @@ import { Eye, EyeOff, Loader2, Mail, CheckCircle } from "lucide-react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { LogoMark } from "@/components/common/Logo";
 import { isValidEmail } from "@/lib/utils/validation";
+import { useEmailFieldError } from "@/lib/hooks/useEmailFieldError";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -19,21 +20,18 @@ export default function SignupPage() {
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
-  //
-  // See the same block in login/page.jsx. The address is judged as it is
-  // typed, but the red line waits until the customer leaves the box, so
-  // nobody is told they are wrong halfway through typing. Clicking the dead
-  // Create-account button also leaves the box, which is how someone who
-  // cannot work out why it will not press finds out.
-  //
-  const [emailTouched, setEmailTouched] = useState(false);
-
   const trimmedEmail = email.trim();
-  const emailLooksWrong = Boolean(trimmedEmail) && !isValidEmail(trimmedEmail);
-  const emailError =
-    emailTouched && emailLooksWrong
-      ? "Enter a valid email address, like you@example.com"
-      : "";
+
+  //
+  // The red line appears when typing stops. See useEmailFieldError for why
+  // the timing is the whole problem; the button greys out immediately
+  // regardless of whether the message is being shown yet.
+  //
+  const {
+    error: emailError,
+    looksWrong: emailLooksWrong,
+    onBlur: onEmailBlur,
+  } = useEmailFieldError(email);
 
   //
   // An account is worth nothing without an address that can receive the
@@ -56,7 +54,7 @@ export default function SignupPage() {
     // Re-checked for the same reason the button is not trusted: a form can
     // still submit on Enter, and the disabled attribute can be deleted.
     if (!isValidEmail(trimmedEmail)) {
-      setEmailTouched(true);
+      onEmailBlur(); // show the reason at once rather than failing silently
       return;
     }
     if (password.length < 8) {
@@ -360,13 +358,12 @@ export default function SignupPage() {
               autoComplete: "email",
               // Only this field has a rule of its own to break.
               fieldError: emailError,
-              onBlur: () => setEmailTouched(true),
-              onEdit: () => setEmailTouched(false),
+              onBlur: onEmailBlur,
               errorId: "signup-email-error",
             },
           ].map(({
             label, value, setter, type, placeholder, autoComplete,
-            fieldError = "", onBlur, onEdit, errorId,
+            fieldError = "", onBlur, errorId,
           }) => (
             <div
               key={label}
@@ -388,8 +385,6 @@ export default function SignupPage() {
                 onChange={(e) => {
                   setter(e.target.value);
                   setError("");
-                  // Typing again clears the field's own complaint.
-                  if (onEdit) onEdit();
                 }}
                 onBlur={onBlur}
                 placeholder={placeholder}
